@@ -311,6 +311,18 @@
 .paymentCard { min-height: 68px; }
 .orderDialogActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 19px; border-top: 1px solid var(--border); padding-top: 14px; }
 .confirmOrderButton { min-height: 42px; padding: 0 18px; }
+.customerOrderSummary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.customerOrderSummary > span { display: flex; min-width: 0; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); padding: 9px 10px; }
+.customerOrderSummary small { color: var(--muted-foreground); font-size: 9px; }
+.customerOrderSummary strong { overflow: hidden; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.customerForm { display: grid; gap: 13px; }
+.customerField { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.customerField label { font-size: 12px; font-weight: 600; }
+.customerField label span { color: var(--muted-foreground); font-size: 10px; font-weight: 400; }
+.customerInput { width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); padding: 0 12px; color: var(--foreground); font: inherit; font-size: 13px; }
+.customerInput::placeholder { color: var(--muted-foreground); opacity: 0.8; }
+.customerInput:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.customerForm .orderDialogActions { margin-top: 5px; }
 .dialogIntro { gap: 14px; margin-bottom: 20px; }
 .dialogProductImage {
   display: grid;

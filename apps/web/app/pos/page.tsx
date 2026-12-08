@@ -112,6 +112,10 @@ export default function PointOfSalePage() {
   const [fulfillmentType, setFulfillmentType] = useState<"pickup" | "delivery">("pickup")
   const [fulfillmentTime, setFulfillmentTime] = useState("now")
   const [paymentTiming, setPaymentTiming] = useState<"now" | "on-fulfillment">("now")
+  const [orderDialogStep, setOrderDialogStep] = useState<1 | 2>(1)
+  const [customerName, setCustomerName] = useState("")
+  const [customerPhone, setCustomerPhone] = useState("")
+  const [customerAddress, setCustomerAddress] = useState("")
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
@@ -145,6 +149,13 @@ export default function PointOfSalePage() {
   })
   const itemCount = orderItems.reduce((count, item) => count + item.quantity, 0)
   const total = orderItems.reduce((sum, item) => sum + item.size.price * item.quantity, 0)
+  const needsCustomerInfo = fulfillmentType === "delivery" || fulfillmentTime !== "now"
+  const selectedTimeSlot = fulfillmentSlots.find((slot) => slot.value === fulfillmentTime)
+  const fulfillmentTimeLabel = fulfillmentTime === "now"
+    ? "Now"
+    : selectedTimeSlot
+      ? selectedTimeSlot.timeLabel + " · " + selectedTimeSlot.dateLabel
+      : "Scheduled"
 
   function changeQuantity(key: string, amount: number) {
     setOrderSent(false)
@@ -186,7 +197,16 @@ export default function PointOfSalePage() {
     setFulfillmentType("pickup")
     setFulfillmentTime("now")
     setPaymentTiming("now")
+    setOrderDialogStep(1)
+    setCustomerName("")
+    setCustomerPhone("")
+    setCustomerAddress("")
     setOrderDialogOpen(true)
+  }
+
+  function closeOrderDialog() {
+    setOrderDialogOpen(false)
+    setOrderDialogStep(1)
   }
 
   function sendOrder() {
@@ -494,7 +514,7 @@ export default function PointOfSalePage() {
         <div
           className={styles.modalBackdrop}
           onClick={(event) => {
-            if (event.target === event.currentTarget) setOrderDialogOpen(false)
+            if (event.target === event.currentTarget) closeOrderDialog()
           }}
         >
           <section
@@ -505,16 +525,23 @@ export default function PointOfSalePage() {
             aria-describedby="order-dialog-description"
           >
             <div className={styles.dialogTopline}>
-              <span className={styles.dialogEyebrow}><ShoppingCart aria-hidden="true" />ORDER OPTIONS</span>
-              <Button variant="outline" size="icon" type="button" onClick={() => setOrderDialogOpen(false)} aria-label="Close order options">
+              <span className={styles.dialogEyebrow}>
+                {orderDialogStep === 1 ? <ShoppingCart aria-hidden="true" /> : <Check aria-hidden="true" />}
+                STEP {String(orderDialogStep).padStart(2, "0")} OF {needsCustomerInfo ? "02" : "01"}
+              </span>
+              <Button variant="outline" size="icon" type="button" onClick={closeOrderDialog} aria-label="Close order options">
                 <X data-icon="inline-start" aria-hidden="true" />
               </Button>
             </div>
 
             <div className={styles.orderDialogHeader}>
               <div>
-                <h2 id="order-dialog-title">Complete this order</h2>
-                <p id="order-dialog-description">Choose how and when the customer will receive it.</p>
+                <h2 id="order-dialog-title">{orderDialogStep === 1 ? "Choose order options" : "Customer information"}</h2>
+                <p id="order-dialog-description">
+                  {orderDialogStep === 1
+                    ? "Choose how and when the customer will receive it."
+                    : "Add contact details for this delivery or scheduled order."}
+                </p>
               </div>
               <div className={styles.orderAmount}>
                 <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
@@ -522,7 +549,9 @@ export default function PointOfSalePage() {
               </div>
             </div>
 
-            <section className={styles.orderOptionGroup} aria-labelledby="fulfillment-heading">
+            {orderDialogStep === 1 ? (
+              <>
+              <section className={styles.orderOptionGroup} aria-labelledby="fulfillment-heading">
               <div className={styles.orderGroupHeading}>
                 <span>01</span>
                 <h3 id="fulfillment-heading">Fulfillment option</h3>
@@ -551,9 +580,9 @@ export default function PointOfSalePage() {
                   <Check className={styles.choiceCheck} aria-hidden="true" />
                 </Button>
               </div>
-            </section>
+              </section>
 
-            <section className={styles.orderOptionGroup} aria-labelledby="time-heading">
+              <section className={styles.orderOptionGroup} aria-labelledby="time-heading">
               <div className={styles.orderGroupHeading}>
                 <span>02</span>
                 <h3 id="time-heading">Fulfillment time</h3>
@@ -586,9 +615,9 @@ export default function PointOfSalePage() {
                   ))}
                 </div>
               </div>
-            </section>
+              </section>
 
-            <section className={styles.orderOptionGroup} aria-labelledby="payment-heading">
+              <section className={styles.orderOptionGroup} aria-labelledby="payment-heading">
               <div className={styles.orderGroupHeading}>
                 <span>03</span>
                 <h3 id="payment-heading">Payment</h3>
@@ -617,14 +646,91 @@ export default function PointOfSalePage() {
                   <Check className={styles.choiceCheck} aria-hidden="true" />
                 </Button>
               </div>
-            </section>
+              </section>
 
-            <div className={styles.orderDialogActions}>
-              <Button variant="ghost" type="button" onClick={() => setOrderDialogOpen(false)}>Cancel</Button>
-              <Button className={styles.confirmOrderButton} type="button" onClick={sendOrder}>
-                Send order <span>·</span> ${total.toFixed(2)}
-              </Button>
-            </div>
+              <div className={styles.orderDialogActions}>
+                <Button variant="ghost" type="button" onClick={closeOrderDialog}>Cancel</Button>
+                <Button
+                  className={styles.confirmOrderButton}
+                  type="button"
+                  onClick={() => needsCustomerInfo ? setOrderDialogStep(2) : sendOrder()}
+                >
+                  {needsCustomerInfo ? "Continue" : "Send order"}
+                  {!needsCustomerInfo && <><span>·</span> ${total.toFixed(2)}</>}
+                  {needsCustomerInfo && <ArrowRight data-icon="inline-end" aria-hidden="true" />}
+                </Button>
+              </div>
+              </>
+            ) : (
+              <>
+                <div className={styles.customerOrderSummary} aria-label="Order summary">
+                  <span><small>Fulfillment</small><strong>{fulfillmentType === "pickup" ? "Pick Up" : "Delivery"}</strong></span>
+                  <span><small>When</small><strong>{fulfillmentTimeLabel}</strong></span>
+                  <span><small>Payment</small><strong>{paymentTiming === "now" ? "Pay now" : "On fulfillment"}</strong></span>
+                </div>
+                <form
+                  className={styles.customerForm}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    sendOrder()
+                  }}
+                >
+                  <div className={styles.customerField}>
+                    <label htmlFor="customer-name">Customer name</label>
+                    <input
+                      id="customer-name"
+                      className={styles.customerInput}
+                      type="text"
+                      name="name"
+                      autoComplete="name"
+                      placeholder="Full name"
+                      value={customerName}
+                      onChange={(event) => setCustomerName(event.target.value)}
+                      required
+                      autoFocus
+                    />
+                  </div>
+                  <div className={styles.customerField}>
+                    <label htmlFor="customer-phone">Phone number</label>
+                    <input
+                      id="customer-phone"
+                      className={styles.customerInput}
+                      type="tel"
+                      name="tel"
+                      autoComplete="tel"
+                      placeholder="e.g. +1 555 123 4567"
+                      value={customerPhone}
+                      onChange={(event) => setCustomerPhone(event.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className={styles.customerField}>
+                    <label htmlFor="customer-address">
+                      Address {fulfillmentType === "delivery" ? <span>· required for delivery</span> : <span>· optional for pickup</span>}
+                    </label>
+                    <input
+                      id="customer-address"
+                      className={styles.customerInput}
+                      type="text"
+                      name="street-address"
+                      autoComplete="street-address"
+                      placeholder={fulfillmentType === "delivery" ? "Street, unit, city" : "Add an address if needed"}
+                      value={customerAddress}
+                      onChange={(event) => setCustomerAddress(event.target.value)}
+                      required={fulfillmentType === "delivery"}
+                    />
+                  </div>
+                  <div className={styles.orderDialogActions}>
+                    <Button variant="ghost" type="button" onClick={() => setOrderDialogStep(1)}>
+                      Back
+                    </Button>
+                    <Button className={styles.confirmOrderButton} type="submit">
+                      Send order <span>·</span> ${total.toFixed(2)}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
           </section>
         </div>
       )}
