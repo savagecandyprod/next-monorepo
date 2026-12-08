@@ -42,6 +42,22 @@ type Product = {
   sizes?: ProductSize[]
 }
 type FulfillmentSlot = { value: string; timeLabel: string; dateLabel: string }
+type SavedCustomer = { id: string; name: string; phone: string; address: string }
+
+const savedCustomersStorageKey = "pos-saved-customers"
+
+function getPhoneDigits(value: string) {
+  return value.replace(/\D/g, "")
+}
+
+function isSavedCustomer(value: unknown): value is SavedCustomer {
+  if (typeof value !== "object" || value === null) return false
+  const customer = value as Record<string, unknown>
+  return typeof customer.id === "string"
+    && typeof customer.name === "string"
+    && typeof customer.phone === "string"
+    && typeof customer.address === "string"
+}
 
 function getFulfillmentSlots(now: Date): FulfillmentSlot[] {
   const firstSlot = new Date(now.getTime() + 60 * 60 * 1000)
@@ -116,10 +132,26 @@ export default function PointOfSalePage() {
   const [customerName, setCustomerName] = useState("")
   const [customerPhone, setCustomerPhone] = useState("")
   const [customerAddress, setCustomerAddress] = useState("")
+  const [savedCustomers, setSavedCustomers] = useState<SavedCustomer[]>([])
+  const [savedCustomersLoaded, setSavedCustomersLoaded] = useState(false)
+  const [selectedCustomerId, setSelectedCustomerId] = useState("")
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(savedCustomersStorageKey)
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved)
+        if (Array.isArray(parsed)) setSavedCustomers(parsed.filter(isSavedCustomer))
+      }
+    } catch {
+      setSavedCustomers([])
+    }
+    setSavedCustomersLoaded(true)
+  }, [])
 
   useEffect(() => {
     if (!sizePickerProduct && !mobileCartOpen && !orderDialogOpen) return
@@ -156,6 +188,16 @@ export default function PointOfSalePage() {
     : selectedTimeSlot
       ? selectedTimeSlot.timeLabel + " · " + selectedTimeSlot.dateLabel
       : "Scheduled"
+  const customerPhoneDigits = getPhoneDigits(customerPhone)
+  const matchingCustomers = savedCustomers.filter((customer) =>
+    customerPhoneDigits.length > 0 && getPhoneDigits(customer.phone).includes(customerPhoneDigits),
+  )
+  const isNewCustomerPhone = savedCustomersLoaded && customerPhoneDigits.length >= 7 && matchingCustomers.length === 0
+  const canSendCustomerOrder = Boolean(selectedCustomerId) || (
+    isNewCustomerPhone
+    && customerName.trim().length > 0
+    && (fulfillmentType !== "delivery" || customerAddress.trim().length > 0)
+  )
 
   function changeQuantity(key: string, amount: number) {
     setOrderSent(false)
@@ -201,6 +243,7 @@ export default function PointOfSalePage() {
     setCustomerName("")
     setCustomerPhone("")
     setCustomerAddress("")
+    setSelectedCustomerId("")
     setOrderDialogOpen(true)
   }
 
@@ -209,7 +252,57 @@ export default function PointOfSalePage() {
     setOrderDialogStep(1)
   }
 
+  function continueToCustomerInfo() {
+    setOrderDialogStep(2)
+  }
+
+  function selectSavedCustomer(customer: SavedCustomer) {
+    setSelectedCustomerId(customer.id)
+    setCustomerName(customer.name)
+    setCustomerPhone(customer.phone)
+    setCustomerAddress(customer.address)
+  }
+
+  function updateCustomerPhone(value: string) {
+    const phoneDigits = getPhoneDigits(value)
+    const savedCustomer = savedCustomers.find((customer) =>
+      phoneDigits.length > 0 && getPhoneDigits(customer.phone) === phoneDigits,
+    )
+    setCustomerPhone(value)
+    if (savedCustomer) {
+      selectSavedCustomer(savedCustomer)
+    } else {
+      setSelectedCustomerId("")
+      setCustomerName("")
+      setCustomerAddress("")
+    }
+  }
+
   function sendOrder() {
+    if (orderDialogStep === 2 && isNewCustomerPhone && customerName.trim()) {
+      const normalizedPhone = getPhoneDigits(customerPhone)
+      const existingCustomer = savedCustomers.find((customer) => getPhoneDigits(customer.phone) === normalizedPhone)
+      if (!existingCustomer) {
+        const savedCustomer: SavedCustomer = {
+          id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()),
+          name: customerName.trim(),
+          phone: customerPhone.trim(),
+          address: customerAddress.trim(),
+        }
+        const nextCustomers = [
+          savedCustomer,
+          ...savedCustomers.filter((customer) =>
+            customer.id !== savedCustomer.id && getPhoneDigits(customer.phone) !== normalizedPhone,
+          ),
+        ]
+        setSavedCustomers(nextCustomers)
+        try {
+          window.localStorage.setItem(savedCustomersStorageKey, JSON.stringify(nextCustomers))
+        } catch {
+          // The order can still be sent when browser storage is unavailable.
+        }
+      }
+    }
     setOrderDialogOpen(false)
     setOrderSent(true)
     setMobileCartOpen(false)
@@ -653,7 +746,7 @@ export default function PointOfSalePage() {
                 <Button
                   className={styles.confirmOrderButton}
                   type="button"
-                  onClick={() => needsCustomerInfo ? setOrderDialogStep(2) : sendOrder()}
+                  onClick={() => needsCustomerInfo ? continueToCustomerInfo() : sendOrder()}
                 >
                   {needsCustomerInfo ? "Continue" : "Send order"}
                   {!needsCustomerInfo && <><span>·</span> ${total.toFixed(2)}</>}
@@ -676,21 +769,6 @@ export default function PointOfSalePage() {
                   }}
                 >
                   <div className={styles.customerField}>
-                    <label htmlFor="customer-name">Customer name</label>
-                    <input
-                      id="customer-name"
-                      className={styles.customerInput}
-                      type="text"
-                      name="name"
-                      autoComplete="name"
-                      placeholder="Full name"
-                      value={customerName}
-                      onChange={(event) => setCustomerName(event.target.value)}
-                      required
-                      autoFocus
-                    />
-                  </div>
-                  <div className={styles.customerField}>
                     <label htmlFor="customer-phone">Phone number</label>
                     <input
                       id="customer-phone"
@@ -698,33 +776,96 @@ export default function PointOfSalePage() {
                       type="tel"
                       name="tel"
                       autoComplete="tel"
-                      placeholder="e.g. +1 555 123 4567"
+                      placeholder="Enter a phone number to find a customer"
                       value={customerPhone}
-                      onChange={(event) => setCustomerPhone(event.target.value)}
+                      onChange={(event) => updateCustomerPhone(event.target.value)}
                       required
+                      autoFocus
                     />
                   </div>
-                  <div className={styles.customerField}>
-                    <label htmlFor="customer-address">
-                      Address {fulfillmentType === "delivery" ? <span>· required for delivery</span> : <span>· optional for pickup</span>}
-                    </label>
-                    <input
-                      id="customer-address"
-                      className={styles.customerInput}
-                      type="text"
-                      name="street-address"
-                      autoComplete="street-address"
-                      placeholder={fulfillmentType === "delivery" ? "Street, unit, city" : "Add an address if needed"}
-                      value={customerAddress}
-                      onChange={(event) => setCustomerAddress(event.target.value)}
-                      required={fulfillmentType === "delivery"}
-                    />
-                  </div>
+                  <p className={styles.customerHint}>
+                    {customerPhoneDigits.length === 0
+                      ? "Enter a phone number to find a saved customer or add a new one."
+                      : !savedCustomersLoaded
+                        ? "Checking saved customers…"
+                        : matchingCustomers.length > 0
+                          ? "Choose a matching customer or keep typing."
+                          : isNewCustomerPhone
+                            ? "No saved customer found. Add their details to save this number."
+                            : "No match yet. Keep entering the phone number."}
+                  </p>
+                  {matchingCustomers.length > 0 && !selectedCustomerId && (
+                    <section className={styles.customerResults} aria-label="Matching saved customers">
+                      {matchingCustomers.map((customer) => (
+                        <button
+                          className={styles.customerOption}
+                          key={customer.id}
+                          type="button"
+                          onClick={() => selectSavedCustomer(customer)}
+                        >
+                          <span className={styles.customerOptionIdentity}>
+                            <strong>{customer.name}</strong>
+                            <small>{customer.phone}</small>
+                          </span>
+                          <span className={styles.customerOptionAddress}>{customer.address || "No address saved"}</span>
+                        </button>
+                      ))}
+                    </section>
+                  )}
+                  {selectedCustomerId && (
+                    <section className={styles.selectedCustomer} aria-label="Selected saved customer">
+                      <span className={styles.customerCheck}><Check aria-hidden="true" /></span>
+                      <span className={styles.selectedCustomerCopy}>
+                        <strong>{customerName}</strong>
+                        <small>{customerPhone}</small>
+                        {customerAddress && <small>{customerAddress}</small>}
+                      </span>
+                      <span className={styles.savedBadge}>Saved</span>
+                    </section>
+                  )}
+                  {isNewCustomerPhone && (
+                    <section className={styles.newCustomerFields} aria-label="New customer details">
+                      <div className={styles.newCustomerHeading}>
+                        <span className={styles.newCustomerIcon}><Plus aria-hidden="true" /></span>
+                        <span><strong>New customer</strong><small>Save their details for next time.</small></span>
+                      </div>
+                      <div className={styles.customerField}>
+                        <label htmlFor="customer-name">Customer name</label>
+                        <input
+                          id="customer-name"
+                          className={styles.customerInput}
+                          type="text"
+                          name="name"
+                          autoComplete="name"
+                          placeholder="Full name"
+                          value={customerName}
+                          onChange={(event) => setCustomerName(event.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className={styles.customerField}>
+                        <label htmlFor="customer-address">
+                          Address {fulfillmentType === "delivery" ? <span>· required</span> : <span>· optional</span>}
+                        </label>
+                        <input
+                          id="customer-address"
+                          className={styles.customerInput}
+                          type="text"
+                          name="street-address"
+                          autoComplete="street-address"
+                          placeholder={fulfillmentType === "delivery" ? "Street, unit, city" : "Street, unit, city"}
+                          value={customerAddress}
+                          onChange={(event) => setCustomerAddress(event.target.value)}
+                          required={fulfillmentType === "delivery"}
+                        />
+                      </div>
+                    </section>
+                  )}
                   <div className={styles.orderDialogActions}>
                     <Button variant="ghost" type="button" onClick={() => setOrderDialogStep(1)}>
                       Back
                     </Button>
-                    <Button className={styles.confirmOrderButton} type="submit">
+                    <Button className={styles.confirmOrderButton} type="submit" disabled={!canSendCustomerOrder}>
                       Send order <span>·</span> ${total.toFixed(2)}
                     </Button>
                   </div>
