@@ -1,0 +1,442 @@
+﻿"use client"
+
+import { useEffect, useRef, useState } from "react"
+import {
+  ArrowRight,
+  CupSoda,
+  Minus,
+  Plus,
+  Ruler,
+  Search,
+  ShoppingCart,
+  Trash2,
+  X,
+} from "lucide-react"
+import { Button } from "@workspace/ui/components/button"
+import { Field, FieldLabel } from "@workspace/ui/components/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
+import { Textarea } from "@workspace/ui/components/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@workspace/ui/components/toggle-group"
+import { cn } from "@workspace/ui/lib/utils"
+import styles from "./pos.module.css"
+
+type Category = "Beverages" | "Burgers" | "Desserts"
+type CategoryFilter = Category | "All"
+type ProductSize = { name: string; price: number }
+type Product = {
+  id: string
+  name: string
+  price: number
+  category: Category
+  sizes?: ProductSize[]
+}
+
+const categories: CategoryFilter[] = ["All", "Beverages", "Burgers", "Desserts"]
+const products: Product[] = [
+  { id: "red-wine", name: "Red Wine", price: 7.5, category: "Beverages" },
+  { id: "sake-shot", name: "Sake Shot", price: 5, category: "Beverages" },
+  { id: "green-tea", name: "Green Tea", price: 2.2, category: "Beverages", sizes: [
+    { name: "Small / 12 oz", price: 2.2 }, { name: "Medium / 16 oz", price: 2.75 }, { name: "Large / 20 oz", price: 3.25 },
+  ] },
+  { id: "hot-coffee", name: "Hot Coffee", price: 2.5, category: "Beverages", sizes: [
+    { name: "Small / 8 oz", price: 2.5 }, { name: "Medium / 12 oz", price: 3 }, { name: "Large / 16 oz", price: 3.5 },
+  ] },
+  { id: "cola", name: "Cola", price: 2, category: "Beverages" },
+  { id: "water-bottle", name: "Water Bottle", price: 1, category: "Beverages" },
+  { id: "juice-box", name: "Juice Box", price: 1.8, category: "Beverages" },
+  { id: "bubble-tea", name: "Bubble Tea", price: 5.5, category: "Beverages", sizes: [
+    { name: "Regular / 16 oz", price: 5.5 }, { name: "Large / 22 oz", price: 6.5 },
+  ] },
+  { id: "beer-mug", name: "Beer Mug", price: 4, category: "Beverages" },
+  { id: "cocktail", name: "Cocktail", price: 8.5, category: "Beverages" },
+  { id: "espresso", name: "Espresso", price: 2.75, category: "Beverages" },
+  { id: "lemonade", name: "Fresh Lemonade", price: 3.25, category: "Beverages", sizes: [
+    { name: "Small / 12 oz", price: 3.25 }, { name: "Medium / 16 oz", price: 3.75 }, { name: "Large / 20 oz", price: 4.25 },
+  ] },
+  { id: "classic-burger", name: "Classic Burger", price: 12, category: "Burgers" },
+  { id: "cheeseburger", name: "Cheeseburger", price: 13.5, category: "Burgers" },
+  { id: "cheesecake", name: "Cheesecake", price: 6, category: "Desserts" },
+  { id: "chocolate-cake", name: "Chocolate Cake", price: 6.5, category: "Desserts" },
+]
+
+export default function PointOfSalePage() {
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>("All")
+  const [query, setQuery] = useState("")
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const [quantities, setQuantities] = useState<Record<string, number>>({ "red-wine::Regular": 1 })
+  const [sizePickerProduct, setSizePickerProduct] = useState<Product | null>(null)
+  const [note, setNote] = useState("")
+  const [orderSent, setOrderSent] = useState(false)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
+  useEffect(() => {
+    if (!sizePickerProduct && !mobileCartOpen) return
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSizePickerProduct(null)
+        setMobileCartOpen(false)
+      }
+    }
+    window.addEventListener("keydown", closeOnEscape)
+    return () => window.removeEventListener("keydown", closeOnEscape)
+  }, [mobileCartOpen, sizePickerProduct])
+
+  const visibleProducts = products.filter((product) => {
+    const inCategory = activeCategory === "All" || product.category === activeCategory
+    return inCategory && product.name.toLowerCase().includes(query.trim().toLowerCase())
+  })
+  const orderItems = products.flatMap((product) => {
+    const sizes = product.sizes ?? [{ name: "Regular", price: product.price }]
+    return sizes
+      .map((size) => {
+        const key = product.id + "::" + size.name
+        return { product, size, key, quantity: quantities[key] ?? 0 }
+      })
+      .filter((item) => item.quantity > 0)
+  })
+  const itemCount = orderItems.reduce((count, item) => count + item.quantity, 0)
+  const total = orderItems.reduce((sum, item) => sum + item.size.price * item.quantity, 0)
+
+  function changeQuantity(key: string, amount: number) {
+    setOrderSent(false)
+    setQuantities((current) => {
+      const nextQuantity = Math.max(0, (current[key] ?? 0) + amount)
+      const next = { ...current }
+      if (nextQuantity === 0) delete next[key]
+      else next[key] = nextQuantity
+      return next
+    })
+  }
+
+  function addProduct(product: Product) {
+    if (product.sizes) {
+      setSizePickerProduct(product)
+      return
+    }
+    changeQuantity(product.id + "::Regular", 1)
+  }
+
+  function addProductSize(product: Product, size: ProductSize) {
+    changeQuantity(product.id + "::" + size.name, 1)
+    setSizePickerProduct(null)
+  }
+
+  function clearOrder() {
+    setQuantities({})
+    setNote("")
+    setOrderSent(false)
+  }
+
+  function closeSearch() {
+    setSearchOpen(false)
+    setQuery("")
+  }
+
+  return (
+    <main className={styles.posShell}>
+      <header className={styles.topBar}>
+        <Button variant="outline" size="sm" className={styles.accountButton}>Account</Button>
+        <div className={styles.brand}>
+          <h1>Point of sale</h1>
+          <span className={styles.brandMark} aria-label="Veesell">V</span>
+        </div>
+      </header>
+
+      <nav className={styles.toolbar} aria-label="Product filters">
+        <div className={styles.filterControls}>
+          <ToggleGroup
+            variant="outline"
+            value={[activeCategory]}
+            onValueChange={(values) => {
+              const nextCategory = values[0]
+              if (nextCategory) setActiveCategory(nextCategory as CategoryFilter)
+            }}
+            className={styles.categoryGroup}
+            aria-label="Filter products by category"
+          >
+            {categories.map((category) => (
+              <ToggleGroupItem className={styles.categoryButton} key={category} value={category}>
+                {category}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+
+          {searchOpen ? (
+            <Field className={cn(styles.searchField, styles.searchFieldOpen)} orientation="horizontal">
+              <FieldLabel className={styles.srOnly} htmlFor="pos-product-search">Search products</FieldLabel>
+              <InputGroup className={styles.searchGroup}>
+                <InputGroupAddon align="inline-start"><Search aria-hidden="true" /></InputGroupAddon>
+                <InputGroupInput
+                  ref={searchInputRef}
+                  id="pos-product-search"
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search products"
+                  autoComplete="off"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton aria-label="Close search" onClick={closeSearch}>
+                    <X data-icon="inline-start" aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </Field>
+          ) : (
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className={styles.searchTrigger}
+              type="button"
+              aria-label="Search products"
+              aria-expanded={false}
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </nav>
+
+      <div className={styles.workspace}>
+        <aside
+          id="mobile-order-panel"
+          className={cn(styles.orderPanel, styles.mobileCartPanel, mobileCartOpen && styles.mobileCartOpen)}
+          aria-label="Current order"
+        >
+          <div className={styles.orderHeading}>
+            <h2>Order</h2>
+            <div className={styles.orderTools}>
+              <span className={styles.itemCount}>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
+              <Button
+                variant="destructive"
+                size="icon"
+                className={styles.clearButton}
+                type="button"
+                onClick={clearOrder}
+                aria-label="Clear cart"
+                title="Clear cart"
+                disabled={itemCount === 0}
+              >
+                <Trash2 data-icon="inline-start" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className={styles.mobileCartClose}
+                type="button"
+                onClick={() => setMobileCartOpen(false)}
+                aria-label="Close cart"
+              >
+                <X data-icon="inline-start" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <div className={styles.orderTableHeader}><span>Product</span><span>Amount</span></div>
+          <div className={styles.orderItems}>
+            {orderItems.length === 0 ? (
+              <p className={styles.emptyOrder}>Your cart is empty. Add a product to get started.</p>
+            ) : (
+              orderItems.map((item) => (
+                <div className={styles.orderItem} key={item.key}>
+                  <div className={styles.itemDetails}>
+                    <strong>{item.product.name}</strong>
+                    <span className={styles.itemMeta}>
+                      {item.product.sizes && (
+                        <span className={styles.selectedSize}>
+                          <Ruler aria-hidden="true" />
+                          {item.size.name.split(" / ")[0]}
+                        </span>
+                      )}
+                      <span>each {"$"}{item.size.price.toFixed(2)}</span>
+                    </span>
+                  </div>
+                  <div className={styles.itemActions}>
+                    <strong className={styles.itemPrice}>{"$"}{(item.size.price * item.quantity).toFixed(2)}</strong>
+                    <div className={styles.quantityControls}>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className={styles.quantityButton}
+                        type="button"
+                        aria-label={"Add one " + item.product.name + ", " + item.size.name}
+                        onClick={() => changeQuantity(item.key, 1)}
+                      >
+                        <Plus data-icon="inline-start" aria-hidden="true" />
+                      </Button>
+                      <span>{item.quantity}</span>
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        className={styles.quantityButton}
+                        type="button"
+                        aria-label={"Remove one " + item.product.name + ", " + item.size.name}
+                        onClick={() => changeQuantity(item.key, -1)}
+                      >
+                        <Minus data-icon="inline-start" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <Field className={styles.noteBox}>
+            <FieldLabel className={styles.noteLabel} htmlFor="pos-order-note">Order note</FieldLabel>
+            <Textarea
+              id="pos-order-note"
+              className={styles.noteInput}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Add a note for this order"
+              rows={2}
+            />
+          </Field>
+
+          <div className={styles.orderFooter}>
+            <div className={styles.totalRow}><strong>Total</strong><strong>{"$"}{total.toFixed(2)}</strong></div>
+            <Button className={styles.sendButton} type="button" onClick={() => itemCount > 0 && setOrderSent(true)} disabled={itemCount === 0}>
+              {orderSent ? "Order sent" : "Send order"}
+            </Button>
+          </div>
+        </aside>
+
+        <section className={styles.catalog} aria-label="Product catalog">
+          <div className={styles.catalogHeader}>
+            <div>
+              <h2>Catalog</h2>
+              <p>Choose a product to add it to this order.</p>
+            </div>
+            <span className={styles.productCount}>{visibleProducts.length} {visibleProducts.length === 1 ? "product" : "products"}</span>
+          </div>
+
+          {visibleProducts.length === 0 ? (
+            <div className={styles.noResults}>
+              <p>No products found.</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setActiveCategory("All")
+                  closeSearch()
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <div className={styles.productGrid}>
+              {visibleProducts.map((product) => (
+                <Button
+                  className={styles.productCard}
+                  key={product.id}
+                  variant="outline"
+                  type="button"
+                  onClick={() => addProduct(product)}
+                  aria-label={product.sizes ? "Choose a size for " + product.name : "Add " + product.name + " to order"}
+                >
+                  <span className={styles.productImage}><CupSoda aria-hidden="true" /></span>
+                  {product.sizes && (
+                    <span className={styles.sizeIndicator}>
+                      <Ruler aria-hidden="true" />
+                      {product.sizes.length} sizes
+                    </span>
+                  )}
+                  <strong>{product.name}</strong>
+                  <span className={styles.productPrice}>{product.sizes ? "From " : ""}{"$"}{product.price.toFixed(2)}</span>
+                </Button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {mobileCartOpen && (
+        <button className={styles.mobileCartBackdrop} type="button" onClick={() => setMobileCartOpen(false)} aria-label="Close cart" tabIndex={-1} />
+      )}
+
+      <div className={styles.mobileCartDock}>
+        <Button
+          className={styles.mobileCartButton}
+          type="button"
+          onClick={() => setMobileCartOpen((open) => !open)}
+          aria-expanded={mobileCartOpen}
+          aria-controls="mobile-order-panel"
+        >
+          <span className={styles.mobileCartLabel}>
+            <strong><ShoppingCart aria-hidden="true" />Cart</strong>
+            <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
+          </span>
+          <span className={styles.mobileCartTotal}>
+            <span>Total</span>
+            <strong>{"$"}{total.toFixed(2)}</strong>
+          </span>
+          <span className={styles.mobileCartAction}>{mobileCartOpen ? "Close" : "View cart"}</span>
+        </Button>
+      </div>
+
+      {sizePickerProduct && (
+        <div
+          className={styles.modalBackdrop}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSizePickerProduct(null)
+          }}
+        >
+          <section
+            className={styles.sizeDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="size-dialog-title"
+            aria-describedby="size-dialog-description"
+          >
+            <div className={styles.dialogTopline}>
+              <span className={styles.dialogEyebrow}><Ruler aria-hidden="true" />SIZE OPTIONS</span>
+              <Button variant="outline" size="icon" type="button" onClick={() => setSizePickerProduct(null)} aria-label="Close size options">
+                <X data-icon="inline-start" aria-hidden="true" />
+              </Button>
+            </div>
+            <div className={styles.dialogIntro}>
+              <span className={styles.dialogProductImage}><CupSoda aria-hidden="true" /></span>
+              <div>
+                <h2 id="size-dialog-title">Choose a size</h2>
+                <p id="size-dialog-description">{sizePickerProduct.name} - select an option to add it to the order.</p>
+              </div>
+            </div>
+            <div className={styles.sizeOptions}>
+              {sizePickerProduct.sizes?.map((size, index) => (
+                <Button
+                  className={styles.sizeOption}
+                  key={size.name}
+                  variant="outline"
+                  type="button"
+                  autoFocus={index === 0}
+                  onClick={() => addProductSize(sizePickerProduct, size)}
+                >
+                  <span className={styles.sizeOptionNumber}>{String(index + 1).padStart(2, "0")}</span>
+                  <span className={styles.sizeOptionName}>{size.name}</span>
+                  <strong>{"$"}{size.price.toFixed(2)}</strong>
+                  <ArrowRight data-icon="inline-end" aria-hidden="true" />
+                </Button>
+              ))}
+            </div>
+            <p className={styles.dialogFootnote}>Tap a size to add it instantly.</p>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+
