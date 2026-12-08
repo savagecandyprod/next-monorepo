@@ -252,10 +252,65 @@
   padding: 22px;
   box-shadow: 0 24px 80px color-mix(in srgb, var(--foreground) 22%, transparent);
 }
+.orderDialog {
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 8px);
+  background: var(--background);
+  padding: 22px;
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--foreground) 22%, transparent);
+}
 .dialogTopline, .dialogEyebrow, .dialogIntro { display: flex; align-items: center; }
 .dialogTopline { justify-content: space-between; margin-bottom: 20px; }
 .dialogEyebrow { gap: 7px; color: var(--muted-foreground); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; }
 .dialogEyebrow svg { width: 14px; height: 14px; }
+.orderDialogHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.orderDialogHeader h2 { margin: 0 0 5px; font-size: 21px; letter-spacing: -0.035em; }
+.orderDialogHeader p { margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.orderAmount { display: grid; flex: 0 0 auto; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--muted); padding: 8px 12px; text-align: right; }
+.orderAmount span { color: var(--muted-foreground); font-size: 10px; }
+.orderAmount strong { font-size: 15px; }
+.orderOptionGroup + .orderOptionGroup { margin-top: 17px; border-top: 1px solid var(--border); padding-top: 16px; }
+.orderGroupHeading { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.orderGroupHeading > span { color: var(--muted-foreground); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.orderGroupHeading h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.choiceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.choiceCard {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 11px 27px 11px 11px;
+  text-align: left;
+  white-space: normal;
+}
+.choiceCard:focus-visible, .timeSlot:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.choiceIcon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: var(--radius); background: var(--muted); color: var(--muted-foreground); }
+.choiceIcon svg { width: 18px; height: 18px; }
+.choiceCopy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.choiceCopy strong { overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.choiceCopy small { color: var(--muted-foreground); font-size: 10px; font-weight: 400; line-height: 1.35; }
+.choiceCheck { position: absolute; top: 9px; right: 9px; display: none; width: 13px; height: 13px; color: var(--primary); }
+.choiceSelected { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--background)); box-shadow: inset 0 0 0 1px var(--primary); }
+.choiceSelected .choiceIcon { background: color-mix(in srgb, var(--primary) 12%, var(--background)); color: var(--primary); }
+.choiceSelected .choiceCheck { display: block; }
+.timeOptions { display: grid; gap: 8px; }
+.nowOption { min-height: 54px; }
+.timeSlotGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.timeSlot { display: flex; min-width: 0; min-height: 53px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 1px solid var(--border); background: var(--card); padding: 5px 3px; font-variant-numeric: tabular-nums; }
+.timeSlot strong { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.timeSlot small { color: var(--muted-foreground); font-size: 9px; font-weight: 400; }
+.paymentCard { min-height: 68px; }
+.orderDialogActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 19px; border-top: 1px solid var(--border); padding-top: 14px; }
+.confirmOrderButton { min-height: 42px; padding: 0 18px; }
 .dialogIntro { gap: 14px; margin-bottom: 20px; }
 .dialogProductImage {
   display: grid;
@@ -364,6 +419,20 @@
   .mobileCartLabel > span, .mobileCartTotal > span { color: color-mix(in srgb, var(--primary-foreground) 76%, transparent); font-size: 11px; }
   .mobileCartLabel strong, .mobileCartTotal strong { font-size: 14px; font-weight: 700; }
   .mobileCartAction { border: 1px solid color-mix(in srgb, var(--primary-foreground) 30%, transparent); border-radius: var(--radius); padding: 8px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  .modalBackdrop { padding: 12px; }
+  .orderDialog { max-height: calc(100dvh - 24px); padding: 17px; }
+  .orderDialogHeader { align-items: stretch; flex-direction: column; gap: 10px; }
+  .orderAmount { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+  .choiceCard { gap: 7px; padding-left: 8px; }
+  .choiceIcon { width: 31px; height: 31px; flex-basis: 31px; }
+  .choiceIcon svg { width: 16px; height: 16px; }
+  .choiceCopy strong { font-size: 11px; }
+  .choiceCopy small { font-size: 9px; }
+  .timeSlotGrid { gap: 5px; }
+  .timeSlot strong { font-size: 10px; }
+  .orderDialogActions > button { flex: 1 1 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .posShell *, .posShell *::before, .posShell *::after {

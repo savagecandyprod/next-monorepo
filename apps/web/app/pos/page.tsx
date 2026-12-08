@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from "react"
 import {
   ArrowRight,
+  Banknote,
+  Check,
+  Clock3,
+  CreditCard,
   CupSoda,
   Minus,
   Plus,
   Ruler,
   Search,
   ShoppingCart,
+  Store,
   Trash2,
+  Truck,
   X,
 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
@@ -34,6 +40,33 @@ type Product = {
   price: number
   category: Category
   sizes?: ProductSize[]
+}
+type FulfillmentSlot = { value: string; timeLabel: string; dateLabel: string }
+
+function getFulfillmentSlots(now: Date): FulfillmentSlot[] {
+  const firstSlot = new Date(now.getTime() + 60 * 60 * 1000)
+  firstSlot.setMinutes(0, 0, 0)
+  if (firstSlot.getTime() < now.getTime() + 60 * 60 * 1000) firstSlot.setHours(firstSlot.getHours() + 1)
+
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString()
+  const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+  const weekdayFormatter = new Intl.DateTimeFormat(undefined, { weekday: "short" })
+
+  return Array.from({ length: 8 }, (_, index) => {
+    const slot = new Date(firstSlot)
+    slot.setHours(firstSlot.getHours() + index)
+    const dateLabel = slot.toDateString() === now.toDateString()
+      ? "Today"
+      : slot.toDateString() === tomorrow
+        ? "Tomorrow"
+        : weekdayFormatter.format(slot)
+
+    return {
+      value: slot.toISOString(),
+      timeLabel: timeFormatter.format(slot),
+      dateLabel,
+    }
+  })
 }
 
 const categories: CategoryFilter[] = ["All", "Beverages", "Burgers", "Desserts"]
@@ -74,22 +107,28 @@ export default function PointOfSalePage() {
   const [note, setNote] = useState("")
   const [orderSent, setOrderSent] = useState(false)
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
+  const [orderDialogOpen, setOrderDialogOpen] = useState(false)
+  const [fulfillmentSlots, setFulfillmentSlots] = useState<FulfillmentSlot[]>([])
+  const [fulfillmentType, setFulfillmentType] = useState<"pickup" | "delivery">("pickup")
+  const [fulfillmentTime, setFulfillmentTime] = useState("now")
+  const [paymentTiming, setPaymentTiming] = useState<"now" | "on-fulfillment">("now")
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
 
   useEffect(() => {
-    if (!sizePickerProduct && !mobileCartOpen) return
+    if (!sizePickerProduct && !mobileCartOpen && !orderDialogOpen) return
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setSizePickerProduct(null)
         setMobileCartOpen(false)
+        setOrderDialogOpen(false)
       }
     }
     window.addEventListener("keydown", closeOnEscape)
     return () => window.removeEventListener("keydown", closeOnEscape)
-  }, [mobileCartOpen, sizePickerProduct])
+  }, [mobileCartOpen, orderDialogOpen, sizePickerProduct])
 
   const visibleProducts = products.filter((product) => {
     const inCategory = activeCategory === "All" || product.category === activeCategory
@@ -140,6 +179,20 @@ export default function PointOfSalePage() {
   function closeSearch() {
     setSearchOpen(false)
     setQuery("")
+  }
+
+  function openOrderDialog() {
+    setFulfillmentSlots(getFulfillmentSlots(new Date()))
+    setFulfillmentType("pickup")
+    setFulfillmentTime("now")
+    setPaymentTiming("now")
+    setOrderDialogOpen(true)
+  }
+
+  function sendOrder() {
+    setOrderDialogOpen(false)
+    setOrderSent(true)
+    setMobileCartOpen(false)
   }
 
   return (
@@ -307,7 +360,7 @@ export default function PointOfSalePage() {
 
           <div className={styles.orderFooter}>
             <div className={styles.totalRow}><strong>Total</strong><strong>{"$"}{total.toFixed(2)}</strong></div>
-            <Button className={styles.sendButton} type="button" onClick={() => itemCount > 0 && setOrderSent(true)} disabled={itemCount === 0}>
+            <Button className={styles.sendButton} type="button" onClick={openOrderDialog} disabled={itemCount === 0}>
               {orderSent ? "Order sent" : "Send order"}
             </Button>
           </div>
@@ -433,6 +486,145 @@ export default function PointOfSalePage() {
               ))}
             </div>
             <p className={styles.dialogFootnote}>Tap a size to add it instantly.</p>
+          </section>
+        </div>
+      )}
+
+      {orderDialogOpen && (
+        <div
+          className={styles.modalBackdrop}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setOrderDialogOpen(false)
+          }}
+        >
+          <section
+            className={styles.orderDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-dialog-title"
+            aria-describedby="order-dialog-description"
+          >
+            <div className={styles.dialogTopline}>
+              <span className={styles.dialogEyebrow}><ShoppingCart aria-hidden="true" />ORDER OPTIONS</span>
+              <Button variant="outline" size="icon" type="button" onClick={() => setOrderDialogOpen(false)} aria-label="Close order options">
+                <X data-icon="inline-start" aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className={styles.orderDialogHeader}>
+              <div>
+                <h2 id="order-dialog-title">Complete this order</h2>
+                <p id="order-dialog-description">Choose how and when the customer will receive it.</p>
+              </div>
+              <div className={styles.orderAmount}>
+                <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span>
+                <strong>${total.toFixed(2)}</strong>
+              </div>
+            </div>
+
+            <section className={styles.orderOptionGroup} aria-labelledby="fulfillment-heading">
+              <div className={styles.orderGroupHeading}>
+                <span>01</span>
+                <h3 id="fulfillment-heading">Fulfillment option</h3>
+              </div>
+              <div className={styles.choiceGrid} role="group" aria-label="Fulfillment option">
+                <Button
+                  variant="outline"
+                  className={cn(styles.choiceCard, fulfillmentType === "pickup" && styles.choiceSelected)}
+                  type="button"
+                  aria-pressed={fulfillmentType === "pickup"}
+                  onClick={() => setFulfillmentType("pickup")}
+                >
+                  <span className={styles.choiceIcon}><Store aria-hidden="true" /></span>
+                  <span className={styles.choiceCopy}><strong>Pick Up</strong><small>Customer collects in store</small></span>
+                  <Check className={styles.choiceCheck} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="outline"
+                  className={cn(styles.choiceCard, fulfillmentType === "delivery" && styles.choiceSelected)}
+                  type="button"
+                  aria-pressed={fulfillmentType === "delivery"}
+                  onClick={() => setFulfillmentType("delivery")}
+                >
+                  <span className={styles.choiceIcon}><Truck aria-hidden="true" /></span>
+                  <span className={styles.choiceCopy}><strong>Delivery</strong><small>Send to the customer</small></span>
+                  <Check className={styles.choiceCheck} aria-hidden="true" />
+                </Button>
+              </div>
+            </section>
+
+            <section className={styles.orderOptionGroup} aria-labelledby="time-heading">
+              <div className={styles.orderGroupHeading}>
+                <span>02</span>
+                <h3 id="time-heading">Fulfillment time</h3>
+              </div>
+              <div className={styles.timeOptions} role="group" aria-label="Fulfillment time">
+                <Button
+                  variant="outline"
+                  className={cn(styles.choiceCard, styles.nowOption, fulfillmentTime === "now" && styles.choiceSelected)}
+                  type="button"
+                  aria-pressed={fulfillmentTime === "now"}
+                  onClick={() => setFulfillmentTime("now")}
+                >
+                  <span className={styles.choiceIcon}><Clock3 aria-hidden="true" /></span>
+                  <span className={styles.choiceCopy}><strong>NOW</strong><small>As soon as possible</small></span>
+                  <Check className={styles.choiceCheck} aria-hidden="true" />
+                </Button>
+                <div className={styles.timeSlotGrid}>
+                  {fulfillmentSlots.map((slot) => (
+                    <Button
+                      key={slot.value}
+                      variant="outline"
+                      className={cn(styles.timeSlot, fulfillmentTime === slot.value && styles.choiceSelected)}
+                      type="button"
+                      aria-pressed={fulfillmentTime === slot.value}
+                      onClick={() => setFulfillmentTime(slot.value)}
+                    >
+                      <strong>{slot.timeLabel}</strong>
+                      <small>{slot.dateLabel}</small>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section className={styles.orderOptionGroup} aria-labelledby="payment-heading">
+              <div className={styles.orderGroupHeading}>
+                <span>03</span>
+                <h3 id="payment-heading">Payment</h3>
+              </div>
+              <div className={styles.choiceGrid} role="group" aria-label="Payment timing">
+                <Button
+                  variant="outline"
+                  className={cn(styles.choiceCard, styles.paymentCard, paymentTiming === "now" && styles.choiceSelected)}
+                  type="button"
+                  aria-pressed={paymentTiming === "now"}
+                  onClick={() => setPaymentTiming("now")}
+                >
+                  <span className={styles.choiceIcon}><CreditCard aria-hidden="true" /></span>
+                  <span className={styles.choiceCopy}><strong>Pay now</strong><small>Take payment before sending</small></span>
+                  <Check className={styles.choiceCheck} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="outline"
+                  className={cn(styles.choiceCard, styles.paymentCard, paymentTiming === "on-fulfillment" && styles.choiceSelected)}
+                  type="button"
+                  aria-pressed={paymentTiming === "on-fulfillment"}
+                  onClick={() => setPaymentTiming("on-fulfillment")}
+                >
+                  <span className={styles.choiceIcon}><Banknote aria-hidden="true" /></span>
+                  <span className={styles.choiceCopy}><strong>On fulfillment</strong><small>Collect when order is received</small></span>
+                  <Check className={styles.choiceCheck} aria-hidden="true" />
+                </Button>
+              </div>
+            </section>
+
+            <div className={styles.orderDialogActions}>
+              <Button variant="ghost" type="button" onClick={() => setOrderDialogOpen(false)}>Cancel</Button>
+              <Button className={styles.confirmOrderButton} type="button" onClick={sendOrder}>
+                Send order <span>·</span> ${total.toFixed(2)}
+              </Button>
+            </div>
           </section>
         </div>
       )}
